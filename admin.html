@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Music Newsfeed Admin</title>
+  <style>
+    :root{
+      --bg:#060607; --card:#0f1113; --muted:#9aa0a6; --accent:#7ef0c7;
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%; margin:0; background:linear-gradient(180deg,#050506,#081019); color:#eaf0f4;}
+    .wrap{max-width:920px; margin:36px auto; padding:20px;}
+    header{display:flex; align-items:center; justify-content:space-between;}
+    h1{margin:0; font-size:20px;}
+    p.lead{margin:0; color:var(--muted); font-size:13px;}
+    .card{background:linear-gradient(180deg,var(--card),rgba(10,11,12,0.9)); padding:16px; border-radius:10px; box-shadow:0 8px 28px rgba(0,0,0,0.6); margin-top:16px;}
+    form{display:grid; gap:10px;}
+    label{font-size:13px; color:var(--muted);}
+    input[type="text"], textarea{width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.03); background:transparent; color:inherit; resize:vertical;}
+    input[type="file"]{color:var(--muted);}
+    .row{display:flex; gap:10px; align-items:center;}
+    button{padding:10px 14px; border-radius:10px; border:0; background:var(--accent); color:#011108; cursor:pointer; font-weight:600;}
+    .danger{background:rgba(255,70,70,0.95); color:white;}
+    .posts{margin-top:14px; display:flex; flex-direction:column; gap:12px;}
+    .post-item{display:flex; gap:10px; align-items:center; justify-content:space-between; background:rgba(255,255,255,0.02); padding:12px; border-radius:8px;}
+    .post-meta{display:flex; gap:12px; align-items:center;}
+    .small{font-size:13px; color:var(--muted);}
+    .note{font-size:13px; color:var(--muted); margin-top:8px;}
+    .secret-warning{font-size:13px; color:#ffd3a8; margin-top:8px;}
+    @media(max-width:600px){
+      .row{flex-direction:column; align-items:stretch;}
+      .post-item{flex-direction:column; align-items:flex-start;}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Admin — Upload / Delete Music</h1>
+        <p class="lead">Only open this page using the correct secret key in the URL.</p>
+      </div>
+      <div class="small">Demo persistence: localStorage</div>
+    </header>
+
+    <div class="card" id="card">
+      <div class="note">To restrict access, open this page with <code>?key=YOUR_SECRET</code> in the URL. The page checks the secret before showing controls. Change <code>ADMIN_KEY</code> below to set your own secret.</div>
+      <div class="secret-warning" id="warn" style="display:none;">Invalid or missing admin key. You must provide the correct key in the URL to manage posts.</div>
+
+      <div id="adminUI" style="display:none; margin-top:12px;">
+        <form id="uploadForm">
+          <label>Song title</label>
+          <input id="title" type="text" placeholder="e.g. New Single" required maxlength="140" />
+
+          <label>Description</label>
+          <textarea id="description" rows="3" placeholder="Optional description..."></textarea>
+
+          <label>Audio file (mp3 / wav / webm)</label>
+          <input id="audioFile" type="file" accept="*/.mp3/.wav/.mp4" required />
+
+          <div class="row">
+            <button id="uploadBtn" type="submit">Upload Post</button>
+            <button id="clearBtn" type="button" class="danger">Clear ALL Posts</button>
+            <div style="flex:1"></div>
+            <div class="small">Posts are visible in <code>index.html</code>.</div>
+          </div>
+        </form>
+
+        <div class="posts" id="postsList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ADMIN SECRET - change this value as desired
+    const ADMIN_KEY = 'changeme'; // <- change this to a secret phrase before deploying
+
+    const STORAGE_KEY = 'music_newsfeed_posts_v1';
+
+    function getQueryKey(){
+      const params = new URLSearchParams(location.search);
+      return params.get('key') || '';
+    }
+
+    function checkAccess(){
+      const k = getQueryKey();
+      return k === ADMIN_KEY;
+    }
+
+    function loadPosts(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return [];
+        const arr = JSON.parse(raw);
+        if(!Array.isArray(arr)) return [];
+        return arr;
+      } catch(e){ console.error(e); return []; }
+    }
+
+    function savePosts(posts){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+      // notify other tabs/windows
+      localStorage.setItem(STORAGE_KEY + '_lastUpdate', Date.now());
+    }
+
+    function idNow(){ return 'p_' + Math.random().toString(36).slice(2,10) + '_' + Date.now(); }
+
+    // Render admin posts list
+    function renderAdminList(){
+      const list = document.getElementById('postsList');
+      list.innerHTML = '';
+      const posts = loadPosts().slice().sort((a,b)=> b.timestamp - a.timestamp);
+      if(posts.length === 0){
+        list.innerHTML = '<div class="small">No posts yet.</div>';
+        return;
+      }
+      posts.forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'post-item';
+
+        const left = document.createElement('div');
+        left.className = 'post-meta';
+        const t = document.createElement('div');
+        t.style.fontWeight = '700';
+        t.textContent = p.title || 'Untitled';
+        const s = document.createElement('div');
+        s.className = 'small';
+        s.textContent = new Date(p.timestamp).toLocaleString();
+        left.appendChild(t);
+        left.appendChild(s);
+
+        const right = document.createElement('div');
+        right.style.display = 'flex';
+        right.style.gap = '8px';
+        right.style.alignItems = 'center';
+
+        const play = document.createElement('audio');
+        play.controls = true;
+        play.src = p.audioDataUrl || '';
+        play.style.maxWidth = '220px';
+
+        const del = document.createElement('button');
+        del.className = 'danger';
+        del.textContent = 'Delete';
+        del.onclick = () => {
+          if(!confirm('Delete this post permanently?')) return;
+          deletePost(p.id);
+        };
+
+        right.appendChild(play);
+        right.appendChild(del);
+
+        el.appendChild(left);
+        el.appendChild(right);
+        list.appendChild(el);
+      });
+    }
+
+    function addPost({title, description, audioDataUrl}){
+      const posts = loadPosts();
+      posts.push({
+        id: idNow(),
+        title: title || 'Untitled',
+        description: description || '',
+        audioDataUrl,
+        timestamp: Date.now()
+      });
+      savePosts(posts);
+      renderAdminList();
+      // also update feed in other tabs
+      window.dispatchEvent(new Event('storage'));
+      alert('Post saved.');
+    }
+
+    function deletePost(id){
+      let posts = loadPosts();
+      posts = posts.filter(p => p.id !== id);
+      savePosts(posts);
+      renderAdminList();
+      // refresh main page if open
+      window.dispatchEvent(new Event('storage'));
+    }
+
+    function clearAll(){
+      if(!confirm('Delete ALL posts? This cannot be undone.')) return;
+      localStorage.removeItem(STORAGE_KEY);
+      savePosts([]); // to send update event
+      renderAdminList();
+      alert('All posts deleted.');
+    }
+
+    // Handle upload form submit: read file as dataURL
+    document.getElementById('uploadForm').addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const fileInput = document.getElementById('audioFile');
+      if(!fileInput.files || fileInput.files.length === 0){
+        alert('Please pick an audio file.');
+        return;
+      }
+      const file = fileInput.files[0];
+
+      // small size check (optional) - warn if >10MB
+      if(file.size > 10 * 1024 * 1024){
+        if(!confirm('File is larger than 10MB and may be slow to store in localStorage. Continue?')) return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const title = document.getElementById('title').value.trim();
+        const description = document.getElementById('description').value.trim();
+        addPost({title, description, audioDataUrl: dataUrl});
+
+        // clear form
+        document.getElementById('uploadForm').reset();
+      };
+      reader.onerror = (err) => {
+        console.error(err);
+        alert('Failed reading file.');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', clearAll);
+
+    // initialize admin page visibility
+    (function init(){
+      if(checkAccess()){
+        document.getElementById('adminUI').style.display = 'block';
+        document.getElementById('warn').style.display = 'none';
+        renderAdminList();
+      } else {
+        document.getElementById('adminUI').style.display = 'none';
+        document.getElementById('warn').style.display = 'block';
+      }
+    })();
+
+    // Keep in sync when other tabs update storage
+    window.addEventListener('storage', (ev)=>{
+      if(ev.key === STORAGE_KEY || ev.key === STORAGE_KEY + '_lastUpdate'){
+        renderAdminList();
+      }
+    });
+  </script>
+</body>
+</html>

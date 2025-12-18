@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Music Newsfeed</title>
+  <style>
+    :root{
+      --bg:#0f0f12; --card:#131316; --muted:#9aa0a6; --accent:#7ef0c7;
+      --glass: rgba(255,255,255,0.03);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    html,body{height:100%; margin:0; background:linear-gradient(180deg,#070708 0%, #0b0c0d 100%); color:#e8eef2;}
+    .wrap{max-width:900px; margin:40px auto; padding:20px;}
+    header{display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px;}
+    h1{font-size:20px; margin:0; letter-spacing:0.3px;}
+    p.lead{margin:0; color:var(--muted); font-size:13px;}
+    .feed{display:flex; flex-direction:column; gap:14px; margin-top:18px;}
+    .post{background:linear-gradient(180deg,var(--card),rgba(20,20,23,0.9)); padding:16px; border-radius:10px; box-shadow: 0 6px 18px rgba(0,0,0,0.6); display:grid; grid-template-columns:1fr auto; gap:12px; align-items:center;}
+    .meta{display:flex; flex-direction:column; gap:6px;}
+    .title{font-weight:600; font-size:16px;}
+    .desc{color:var(--muted); font-size:14px; white-space:pre-wrap;}
+    .time{font-size:12px; color:var(--muted); text-align:right;}
+    audio{width:340px; outline:none; background:transparent;}
+    .empty{padding:30px; border-radius:10px; text-align:center; color:var(--muted); background:var(--glass);}
+    .controls{display:flex; gap:10px; align-items:center;}
+    .link-admin{font-size:13px; color:var(--accent); text-decoration:none; border:1px dashed rgba(126,240,199,0.12); padding:6px 10px; border-radius:8px;}
+    footer{margin-top:26px; color:var(--muted); font-size:13px; text-align:center;}
+    @media(max-width:560px){
+      audio{width:100%;}
+      .post{grid-template-columns:1fr;}
+      .time{text-align:left;}
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Latest Drops</h1>
+        <p class="lead">Fresh music posts — newest first. (Demo uses localStorage)</p>
+      </div>
+      <div class="controls">
+        <!-- Admin link is intentionally visible; actual protection is by secret key in admin.html -->
+        <a class="link-admin" href="admin.html?key=changeme">Admin / Upload</a>
+      </div>
+    </header>
+
+    <main>
+      <div id="feed" class="feed"></div>
+      <div id="empty" class="empty" style="display:none;">No posts yet — add your first track from the admin page.</div>
+    </main>
+
+    <footer>
+      Tip: Share posts by copying the page URL and telling people to visit your site.
+    </footer>
+  </div>
+
+  <script>
+    // Utilities
+    function $(s, el=document){ return el.querySelector(s); }
+    function escapeText(str){
+      // Create a text node to avoid XSS when inserting user text into DOM
+      return document.createTextNode(str);
+    }
+
+    // Storage key
+    const STORAGE_KEY = 'music_newsfeed_posts_v1';
+
+    // Load posts from localStorage
+    function loadPosts(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(!raw) return [];
+        const arr = JSON.parse(raw);
+        // ensure expected structure
+        if(!Array.isArray(arr)) return [];
+        return arr;
+      } catch(e){
+        console.error('Failed loading posts', e);
+        return [];
+      }
+    }
+
+    // Save posts
+    function savePosts(posts){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(posts));
+    }
+
+    // Render feed
+    function renderFeed(){
+      const feed = $('#feed');
+      const empty = $('#empty');
+      feed.innerHTML = '';
+      let posts = loadPosts();
+      // sort by timestamp desc
+      posts.sort((a,b) => b.timestamp - a.timestamp);
+
+      if(posts.length === 0){
+        empty.style.display = 'block';
+        return;
+      } else empty.style.display = 'none';
+
+      posts.forEach(p => {
+        const item = document.createElement('article');
+        item.className = 'post';
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+
+        const title = document.createElement('div');
+        title.className = 'title';
+        title.appendChild(escapeText(p.title || 'Untitled'));
+
+        const desc = document.createElement('div');
+        desc.className = 'desc';
+        desc.appendChild(escapeText(p.description || ''));
+
+        meta.appendChild(title);
+        meta.appendChild(desc);
+
+        const right = document.createElement('div');
+        right.style.display = 'flex';
+        right.style.flexDirection = 'column';
+        right.style.alignItems = 'flex-end';
+        right.style.justifyContent = 'center';
+        right.style.gap = '8px';
+
+        const time = document.createElement('div');
+        time.className = 'time';
+        const dt = new Date(p.timestamp);
+        time.textContent = dt.toLocaleString();
+
+        const audioWrap = document.createElement('div');
+        const audio = document.createElement('audio');
+        audio.controls = true;
+        if(p.audioDataUrl){
+          audio.src = p.audioDataUrl;
+        } else {
+          audio.textContent = 'No audio';
+        }
+        audioWrap.appendChild(audio);
+
+        right.appendChild(audioWrap);
+        right.appendChild(time);
+
+        item.appendChild(meta);
+        item.appendChild(right);
+
+        feed.appendChild(item);
+      });
+    }
+
+    // Initial render
+    renderFeed();
+
+    // Listen for storage events (so admin.html can update feed when both open)
+    window.addEventListener('storage', (ev)=>{
+      if(ev.key === STORAGE_KEY){
+        renderFeed();
+      }
+    });
+  </script>
+</body>
+</html>
